@@ -1,26 +1,143 @@
-// The public API we will call (a GET request)
-const API_URL = "https://jsonplaceholder.typicode.com/users";
+// ---------- Settings ----------
+const BASE_URL = "https://jsonplaceholder.typicode.com";
+const REQUEST_TIMEOUT_MS = 8000; // give up after 8 seconds
 
-// Page elements
+// Different requests you can pick in the page to test the error handling.
+// "normal" is the real, working request. The others fail on purpose.
+const SCENARIOS = {
+  normal:   { url: BASE_URL + "/users",                      timeout: REQUEST_TIMEOUT_MS },
+  notFound: { url: BASE_URL + "/userz",                      timeout: REQUEST_TIMEOUT_MS }, // wrong path -> 404
+  network:  { url: "https://jsonplaceholder.invalid/users",  timeout: REQUEST_TIMEOUT_MS }, // server does not exist
+  timeout:  { url: BASE_URL + "/users",                      timeout: 1 }                    // 1 ms is too short
+};
+
+// ---------- Page elements ----------
 const resultsEl = document.getElementById("results");
 const loadingEl = document.getElementById("loading");
 const errorEl = document.getElementById("error");
+const errorTitleEl = document.getElementById("error-title");
+const errorTextEl = document.getElementById("error-text");
 const countEl = document.getElementById("count");
 const reloadBtn = document.getElementById("reload-btn");
+const retryBtn = document.getElementById("retry-btn");
+const scenarioSelect = document.getElementById("scenario-select");
 
-// 1. Fetch the data from the API and convert it to JavaScript data
-async function fetchUsers() {
-  const response = await fetch(API_URL);
-
-  // fetch() does not throw on 404/500, so we check this ourselves
-  if (!response.ok) {
-    throw new Error("The server answered with status " + response.status);
+// ---------- Errors ----------
+// Our own error type. "type" tells us WHAT went wrong, so we can show the right message.
+// type: "network" | "timeout" | "http" | "parse" | "data" | "empty"
+class ApiError extends Error {
+  constructor(type, message, status) {
+    super(message);
+    this.name = "ApiError";
+    this.type = type;
+    this.status = status; // only used for "http" errors (404, 500, ...)
   }
-
-  return await response.json(); // JSON text -> array of objects
 }
 
-// 2. Get the first letters of the name for the round avatar ("Leanne Graham" -> "LG")
+// ---------- 1. The async request function ----------
+// Returns a Promise that is fulfilled with the users array,
+// or rejected with an ApiError that explains the failure.
+async function fetchUsers(url, timeoutMs) {
+  // AbortController lets us cancel a request that takes too long
+  const controller = new AbortController();
+  const timerId = setTimeout(function () { controller.abort(); }, timeoutMs);
+
+  let response;
+  try {
+    response = await fetch(url, { signal: controller.signal });
+  } catch (error) {
+    // fetch() only rejects when no answer arrived at all
+    if (error.name === "AbortError") {
+      throw new ApiError("timeout", "No answer within " + timeoutMs + " ms");
+    }
+    throw new ApiError("network", "Could not reach the server (" + error.message + ")");
+  } finally {
+    clearTimeout(timerId); // the answer arrived (or failed), so stop the timer
+  }
+
+  // fetch() does NOT reject for 404 or 500, so we must check response.ok ourselves
+  if (!response.ok) {
+    throw new ApiError("http", "Server answered with status " + response.status, response.status);
+  }
+
+  // .json() can fail too, for example if the server sends HTML instead of JSON
+  let data;
+  try {
+    data = await response.json();
+  } catch (error) {
+    throw new ApiError("parse", "The response was not valid JSON");
+  }
+
+  // Valid JSON is still not always the data we expect
+  if (!Array.isArray(data)) {
+    throw new ApiError("data", "Expected a list of users but got something else");
+  }
+  if (data.length === 0) {
+    throw new ApiError("empty", "The list of users is empty");
+  }
+
+  return data;
+}
+
+// ---------- 2. Turn an error into a message a normal user can understand ----------
+function describeError(error) {
+  if (error instanceof ApiError) {
+    switch (error.type) {
+      case "network":
+        return {
+          title: "Can't reach the server",
+          text: "Check your internet connection and try again."
+        };
+      case "timeout":
+        return {
+          title: "The server is taking too long",
+          text: "The request was stopped because it took too long. Try again in a moment."
+        };
+      case "http":
+        if (error.status === 404) {
+          return {
+            title: "Data not found (error 404)",
+            text: "The address of the API may be wrong, or the data was moved."
+          };
+        }
+        if (error.status === 429) {
+          return {
+            title: "Too many requests (error 429)",
+            text: "Wait a little before trying again."
+          };
+        }
+        if (error.status >= 500) {
+          return {
+            title: "The server has a problem (error " + error.status + ")",
+            text: "This is not your fault. Try again later."
+          };
+        }
+        return {
+          title: "The request was rejected (error " + error.status + ")",
+          text: "The server did not accept the request."
+        };
+      case "parse":
+      case "data":
+        return {
+          title: "Unexpected data",
+          text: "The server answered, but the data was not in the format this page expects."
+        };
+      case "empty":
+        return {
+          title: "No users found",
+          text: "The request worked, but the server sent an empty list."
+        };
+    }
+  }
+
+  // Anything else is probably a bug in our own code (for example, a missing property)
+  return {
+    title: "Something went wrong",
+    text: "An unexpected problem happened. Try again."
+  };
+}
+
+// ---------- 3. Rendering (same as Day 29) ----------
 function getInitials(name) {
   return name
     .split(" ")
@@ -30,7 +147,6 @@ function getInitials(name) {
     .join("");
 }
 
-// 3. Add one label + value row to a details list
 function addDetail(list, label, value) {
   const dt = document.createElement("dt");
   dt.textContent = label;
@@ -39,7 +155,6 @@ function addDetail(list, label, value) {
   list.append(dt, dd);
 }
 
-// 4. Build the card for ONE user
 function createUserCard(user) {
   const card = document.createElement("article");
   card.className = "user";
@@ -71,9 +186,8 @@ function createUserCard(user) {
   return card;
 }
 
-// 5. Show every user on the page
 function renderUsers(users) {
-  resultsEl.innerHTML = ""; // clear old results first
+  resultsEl.innerHTML = "";
   users.forEach(function (user) {
     resultsEl.appendChild(createUserCard(user));
   });
@@ -81,27 +195,42 @@ function renderUsers(users) {
   countEl.hidden = false;
 }
 
-// 6. Put it all together: loading message -> fetch -> render (or show an error)
+function showError(error) {
+  const message = describeError(error);
+  errorTitleEl.textContent = message.title;
+  errorTextEl.textContent = message.text;
+  errorEl.hidden = false;
+}
+
+// ---------- 4. Controller: loading -> success or error -> cleanup ----------
 async function loadUsers() {
+  const scenario = SCENARIOS[scenarioSelect.value];
+
+  // Start: show the loading message and clear the previous state
   loadingEl.hidden = false;
   errorEl.hidden = true;
   countEl.hidden = true;
   resultsEl.innerHTML = "";
   reloadBtn.disabled = true;
+  scenarioSelect.disabled = true;
 
   try {
-    const users = await fetchUsers();
+    const users = await fetchUsers(scenario.url, scenario.timeout);
     renderUsers(users);
   } catch (error) {
-    errorEl.textContent =
-      "Could not load the data. Check your internet connection and try again. (" +
-      error.message + ")";
-    errorEl.hidden = false;
+    console.error("Loading users failed:", error); // technical details for the developer
+    showError(error);                               // friendly message for the user
   } finally {
+    // Runs after success AND after failure
     loadingEl.hidden = true;
     reloadBtn.disabled = false;
+    scenarioSelect.disabled = false;
   }
 }
 
+// ---------- 5. Events (no inline onclick) ----------
 reloadBtn.addEventListener("click", loadUsers);
-loadUsers(); // load automatically when the page opens
+retryBtn.addEventListener("click", loadUsers);
+scenarioSelect.addEventListener("change", loadUsers);
+
+loadUsers(); // load when the page opens

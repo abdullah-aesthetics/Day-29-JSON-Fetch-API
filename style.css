@@ -131,3 +131,54 @@ button:focus-visible { outline: 3px solid #7cc4c4; outline-offset: 2px; }
 @media (max-width: 480px) {
   .user { grid-template-columns: 1fr; }
 }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.scenario {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.scenario select {
+  font: inherit;
+  margin-left: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 3s; }
+}
+
+.error-title {
+  margin: 0 0 2px;
+  font-weight: 700;
+}
+.message-error p { margin: 0; }
+.message-error button { margin-top: 12px; background: var(--error-ink); }
+.message-error button:hover { background: #6a1711; }
+
+/* make the hidden attribute always win over display rules */
+[hidden] { display: none !important; }
