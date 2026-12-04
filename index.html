@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API Data Explorer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <h1>API Data Explorer</h1>
+      <p class="source">People from the JSONPlaceholder <code>/users</code> API</p>
+      <button id="reload-btn" type="button">Load again</button>
+    </header>
+
+    <p id="loading" class="message" role="status" hidden>Loading data from the API…</p>
+    <p id="error" class="message message-error" role="alert" hidden></p>
+    <p id="count" class="count" hidden></p>
+
+    <section id="results" class="results" aria-label="Fetched users"></section>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
