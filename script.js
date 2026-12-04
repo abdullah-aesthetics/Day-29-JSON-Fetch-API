@@ -3,12 +3,14 @@ const BASE_URL = "https://jsonplaceholder.typicode.com";
 const REQUEST_TIMEOUT_MS = 8000; // give up after 8 seconds
 
 // Different requests you can pick in the page to test the error handling.
-// "normal" is the real, working request. The others fail on purpose.
+// "normal" is the real, working request. The others show the other states on purpose.
 const SCENARIOS = {
-  normal:   { url: BASE_URL + "/users",                      timeout: REQUEST_TIMEOUT_MS },
-  notFound: { url: BASE_URL + "/userz",                      timeout: REQUEST_TIMEOUT_MS }, // wrong path -> 404
-  network:  { url: "https://jsonplaceholder.invalid/users",  timeout: REQUEST_TIMEOUT_MS }, // server does not exist
-  timeout:  { url: BASE_URL + "/users",                      timeout: 1 }                    // 1 ms is too short
+  normal:    { url: BASE_URL + "/users",                     timeout: REQUEST_TIMEOUT_MS },
+  slow:      { url: BASE_URL + "/users",                     timeout: REQUEST_TIMEOUT_MS, delay: 2000 }, // waits 2 s first, to see the loading state
+  emptyList: { url: BASE_URL + "/users?id=0",                timeout: REQUEST_TIMEOUT_MS }, // no user has id 0 -> []
+  notFound:  { url: BASE_URL + "/userz",                      timeout: REQUEST_TIMEOUT_MS }, // wrong path -> 404
+  network:   { url: "https://jsonplaceholder.invalid/users",  timeout: REQUEST_TIMEOUT_MS }, // server does not exist
+  timeout:   { url: BASE_URL + "/users",                      timeout: 1 }                    // 1 ms is too short
 };
 
 // ---------- Page elements ----------
@@ -22,6 +24,8 @@ const reloadBtn = document.getElementById("reload-btn");
 const retryBtn = document.getElementById("retry-btn");
 const scenarioSelect = document.getElementById("scenario-select");
 const searchInput = document.getElementById("search-input");
+const emptyEl = document.getElementById("empty");
+const emptyRetryBtn = document.getElementById("empty-retry-btn");
 const noResultsEl = document.getElementById("no-results");
 const noResultsTitleEl = document.getElementById("no-results-title");
 const clearBtn = document.getElementById("clear-btn");
@@ -30,9 +34,16 @@ const clearBtn = document.getElementById("clear-btn");
 // then search inside this array (no new API request for every letter typed).
 let allUsers = [];
 
+// The page is always in exactly ONE of these states:
+//   "loading" -> waiting for the API (a new request cannot start now)
+//   "error"   -> the request failed
+//   "empty"   -> the request worked but the server sent no users
+//   "ready"   -> we have users (and the search may show all of them or only some)
+let state = "idle"; // "idle" = page just opened, nothing requested yet
+
 // ---------- Errors ----------
 // Our own error type. "type" tells us WHAT went wrong, so we can show the right message.
-// type: "network" | "timeout" | "http" | "parse" | "data" | "empty"
+// type: "network" | "timeout" | "http" | "parse" | "data"
 class ApiError extends Error {
   constructor(type, message, status) {
     super(message);
@@ -80,11 +91,7 @@ async function fetchUsers(url, timeoutMs) {
   if (!Array.isArray(data)) {
     throw new ApiError("data", "Expected a list of users but got something else");
   }
-  if (data.length === 0) {
-    throw new ApiError("empty", "The list of users is empty");
-  }
-
-  return data;
+  return data; // may be an empty list: that is the "empty" state, not an error
 }
 
 // ---------- 2. Turn an error into a message a normal user can understand ----------
@@ -129,11 +136,6 @@ function describeError(error) {
         return {
           title: "Unexpected data",
           text: "The server answered, but the data was not in the format this page expects."
-        };
-      case "empty":
-        return {
-          title: "No users found",
-          text: "The request worked, but the server sent an empty list."
         };
     }
   }
@@ -224,18 +226,45 @@ function filterUsers(users, query) {
   });
 }
 
-// Runs on every change of the search box: filter -> draw -> update messages
-function updateResults() {
+// ---------- 4. One place that decides what the page shows ----------
+// Everything on the page comes from the "state" variable, so two states can never overlap.
+function updateView() {
+  const isLoading = state === "loading";
+  const isError = state === "error";
+  const isEmpty = state === "empty";
+  const isReady = state === "ready";
+
+  // Panels: only the one for the current state is visible
+  loadingEl.hidden = !isLoading;
+  errorEl.hidden = !isError;
+  emptyEl.hidden = !isEmpty;
+
+  // Actions that make no sense right now are disabled
+  reloadBtn.disabled = isLoading;      // a request is already running
+  scenarioSelect.disabled = isLoading;
+  searchInput.disabled = !isReady;     // nothing to search yet
+  searchInput.placeholder = isReady
+    ? "Name, email, city or company"
+    : "Available once users are loaded";
+  resultsEl.setAttribute("aria-busy", String(isLoading));
+
+  if (!isReady) {
+    // No old results or old counts that could mislead the user
+    resultsEl.innerHTML = "";
+    countEl.hidden = true;
+    noResultsEl.hidden = true;
+    return;
+  }
+
+  // Ready: filter the users and show them, or the "no matches" message
   const query = searchInput.value.trim();
   const matches = filterUsers(allUsers, query);
 
   renderUsers(matches);
 
-  if (query === "") {
-    countEl.textContent = "Showing " + allUsers.length + " users";
-  } else {
-    countEl.textContent = "Showing " + matches.length + " of " + allUsers.length + " users";
-  }
+  countEl.textContent = query === ""
+    ? "Showing " + allUsers.length + " users"
+    : "Showing " + matches.length + " of " + allUsers.length + " users";
   countEl.hidden = false;
 
   if (matches.length === 0) {
@@ -246,54 +275,56 @@ function updateResults() {
   }
 }
 
+function setState(newState) {
+  state = newState;
+  updateView();
+}
+
 function clearSearch() {
   searchInput.value = "";
-  updateResults();
+  updateView();
   searchInput.focus();
 }
 
-function showError(error) {
-  const message = describeError(error);
-  errorTitleEl.textContent = message.title;
-  errorTextEl.textContent = message.text;
-  errorEl.hidden = false;
+function wait(milliseconds) {
+  return new Promise(function (resolve) { setTimeout(resolve, milliseconds); });
 }
 
-// ---------- 4. Controller: loading -> success or error -> cleanup ----------
+// ---------- 5. Controller: loading -> ready / empty / error ----------
 async function loadUsers() {
+  if (state === "loading") {
+    return; // a request is already running, do not start a second one
+  }
+
   const scenario = SCENARIOS[scenarioSelect.value];
 
-  // Start: show the loading message and clear the previous state
-  loadingEl.hidden = false;
-  errorEl.hidden = true;
-  countEl.hidden = true;
-  noResultsEl.hidden = true;
-  resultsEl.innerHTML = "";
   allUsers = [];
-  searchInput.disabled = true; // nothing to search while loading
-  reloadBtn.disabled = true;
-  scenarioSelect.disabled = true;
+  searchInput.value = ""; // new data -> new search
+  setState("loading");
 
   try {
-    allUsers = await fetchUsers(scenario.url, scenario.timeout);
-    searchInput.disabled = false;
-    updateResults(); // also applies a search the user typed before
+    if (scenario.delay) {
+      await wait(scenario.delay); // only used to demonstrate the loading state
+    }
+
+    const users = await fetchUsers(scenario.url, scenario.timeout);
+    allUsers = users;
+    setState(users.length === 0 ? "empty" : "ready");
   } catch (error) {
     console.error("Loading users failed:", error); // technical details for the developer
-    showError(error);                               // friendly message for the user
-  } finally {
-    // Runs after success AND after failure
-    loadingEl.hidden = true;
-    reloadBtn.disabled = false;
-    scenarioSelect.disabled = false;
+    const message = describeError(error);           // friendly message for the user
+    errorTitleEl.textContent = message.title;
+    errorTextEl.textContent = message.text;
+    setState("error");
   }
 }
 
-// ---------- 5. Events (no inline onclick) ----------
+// ---------- 6. Events (no inline onclick) ----------
 reloadBtn.addEventListener("click", loadUsers);
 retryBtn.addEventListener("click", loadUsers);
+emptyRetryBtn.addEventListener("click", loadUsers);
 scenarioSelect.addEventListener("change", loadUsers);
-searchInput.addEventListener("input", updateResults);
+searchInput.addEventListener("input", updateView);
 clearBtn.addEventListener("click", clearSearch);
 
 loadUsers(); // load when the page opens

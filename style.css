@@ -177,7 +177,7 @@ button:focus-visible { outline: 3px solid #7cc4c4; outline-offset: 2px; }
   font-weight: 700;
 }
 .message-error p { margin: 0; }
-.message-error button { margin-top: 12px; background: var(--error-ink); }
+.message-error button { background: var(--error-ink); }
 .message-error button:hover { background: #6a1711; }
 
 /* ----- Day 31: search ----- */
@@ -207,8 +207,23 @@ button:focus-visible { outline: 3px solid #7cc4c4; outline-offset: 2px; }
   background: #e4e8ee;
   cursor: not-allowed;
 }
-#no-results p { margin: 0; }
-#no-results button { margin-top: 12px; }
+#no-results p, #empty p { margin: 0; }
+.message button { margin-top: 12px; }
+
+/* ----- Day 32: small screens ----- */
+.scenario select { max-width: 100%; }
+
+@media (max-width: 480px) {
+  .page { padding: 24px 16px 40px; }
+  .page-header h1 { font-size: 1.6rem; }
+
+  .controls { flex-direction: column; align-items: stretch; }
+  .scenario { display: flex; flex-direction: column; gap: 4px; }
+  .scenario select { margin-left: 0; width: 100%; }
+
+  /* bigger touch targets */
+  button, .search input, .scenario select { min-height: 44px; }
+}
 
 /* make the hidden attribute always win over display rules */
 [hidden] { display: none !important; }

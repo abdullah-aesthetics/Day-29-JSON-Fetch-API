@@ -18,6 +18,8 @@
           Test a request:
           <select id="scenario-select">
             <option value="normal">Working request</option>
+            <option value="slow">Slow connection (2 seconds)</option>
+            <option value="emptyList">Server sends no users</option>
             <option value="notFound">Wrong address (404)</option>
             <option value="network">Unreachable server (network failure)</option>
             <option value="timeout">Too slow (timeout)</option>
@@ -35,6 +37,12 @@
       <p id="error-title" class="error-title"></p>
       <p id="error-text"></p>
       <button id="retry-btn" type="button">Try again</button>
+    </div>
+
+    <div id="empty" class="message" hidden>
+      <p class="error-title">No users available</p>
+      <p>The server answered, but it has no users to show right now.</p>
+      <button id="empty-retry-btn" type="button">Try again</button>
     </div>
 
     <div class="search" role="search">
