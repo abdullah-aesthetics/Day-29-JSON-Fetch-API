@@ -37,7 +37,20 @@
       <button id="retry-btn" type="button">Try again</button>
     </div>
 
-    <p id="count" class="count" hidden></p>
+    <div class="search" role="search">
+      <label for="search-input">Search users</label>
+      <input id="search-input" type="search" placeholder="Name, email, city or company"
+             autocomplete="off" disabled>
+    </div>
+
+    <p id="count" class="count" aria-live="polite" hidden></p>
+
+    <div id="no-results" class="message" hidden>
+      <p class="error-title" id="no-results-title"></p>
+      <p>Try a different name, email, city or company.</p>
+      <button id="clear-btn" type="button">Clear search</button>
+    </div>
+
     <section id="results" class="results" aria-label="Fetched users"></section>
   </main>
 

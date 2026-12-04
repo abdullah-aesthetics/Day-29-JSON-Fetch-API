@@ -21,6 +21,14 @@ const countEl = document.getElementById("count");
 const reloadBtn = document.getElementById("reload-btn");
 const retryBtn = document.getElementById("retry-btn");
 const scenarioSelect = document.getElementById("scenario-select");
+const searchInput = document.getElementById("search-input");
+const noResultsEl = document.getElementById("no-results");
+const noResultsTitleEl = document.getElementById("no-results-title");
+const clearBtn = document.getElementById("clear-btn");
+
+// All users from the API. We fetch ONCE and keep them here,
+// then search inside this array (no new API request for every letter typed).
+let allUsers = [];
 
 // ---------- Errors ----------
 // Our own error type. "type" tells us WHAT went wrong, so we can show the right message.
@@ -186,13 +194,62 @@ function createUserCard(user) {
   return card;
 }
 
+// Draw the given users on the page (only draws, does not decide which users)
 function renderUsers(users) {
   resultsEl.innerHTML = "";
   users.forEach(function (user) {
     resultsEl.appendChild(createUserCard(user));
   });
-  countEl.textContent = "Showing " + users.length + " users";
+}
+
+// ---------- 3b. Search ----------
+// One lowercase text with everything we let the user search in
+function getSearchText(user) {
+  return [user.name, user.username, user.email, user.address.city, user.company.name]
+    .join(" ")
+    .toLowerCase();
+}
+
+// Keep only the users that match ALL the words typed (ignores capital letters and extra spaces)
+function filterUsers(users, query) {
+  const words = query.toLowerCase().split(" ").filter(function (word) { return word !== ""; });
+
+  if (words.length === 0) {
+    return users; // empty search -> show everyone
+  }
+
+  return users.filter(function (user) {
+    const text = getSearchText(user);
+    return words.every(function (word) { return text.includes(word); });
+  });
+}
+
+// Runs on every change of the search box: filter -> draw -> update messages
+function updateResults() {
+  const query = searchInput.value.trim();
+  const matches = filterUsers(allUsers, query);
+
+  renderUsers(matches);
+
+  if (query === "") {
+    countEl.textContent = "Showing " + allUsers.length + " users";
+  } else {
+    countEl.textContent = "Showing " + matches.length + " of " + allUsers.length + " users";
+  }
   countEl.hidden = false;
+
+  if (matches.length === 0) {
+    noResultsTitleEl.textContent = "No users match \u201c" + query + "\u201d";
+    noResultsEl.hidden = false;
+  } else {
+    noResultsEl.hidden = true;
+  }
+}
+
+function clearSearch() {
+  searchInput.value = "";
+  updateResults();
+  searchInput.focus();
 }
 
 function showError(error) {
@@ -210,13 +267,17 @@ async function loadUsers() {
   loadingEl.hidden = false;
   errorEl.hidden = true;
   countEl.hidden = true;
+  noResultsEl.hidden = true;
   resultsEl.innerHTML = "";
+  allUsers = [];
+  searchInput.disabled = true; // nothing to search while loading
   reloadBtn.disabled = true;
   scenarioSelect.disabled = true;
 
   try {
-    const users = await fetchUsers(scenario.url, scenario.timeout);
-    renderUsers(users);
+    allUsers = await fetchUsers(scenario.url, scenario.timeout);
+    searchInput.disabled = false;
+    updateResults(); // also applies a search the user typed before
   } catch (error) {
     console.error("Loading users failed:", error); // technical details for the developer
     showError(error);                               // friendly message for the user
@@ -232,5 +293,7 @@ async function loadUsers() {
 reloadBtn.addEventListener("click", loadUsers);
 retryBtn.addEventListener("click", loadUsers);
 scenarioSelect.addEventListener("change", loadUsers);
+searchInput.addEventListener("input", updateResults);
+clearBtn.addEventListener("click", clearSearch);
 
 loadUsers(); // load when the page opens

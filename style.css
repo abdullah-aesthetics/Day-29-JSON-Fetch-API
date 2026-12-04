@@ -180,5 +180,35 @@ button:focus-visible { outline: 3px solid #7cc4c4; outline-offset: 2px; }
 .message-error button { margin-top: 12px; background: var(--error-ink); }
 .message-error button:hover { background: #6a1711; }
 
+/* ----- Day 31: search ----- */
+.search {
+  margin-top: 28px;
+}
+.search label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.search input {
+  width: 100%;
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.search input:focus-visible {
+  outline: 3px solid #7cc4c4;
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+.search input:disabled {
+  background: #e4e8ee;
+  cursor: not-allowed;
+}
+#no-results p { margin: 0; }
+#no-results button { margin-top: 12px; }
+
 /* make the hidden attribute always win over display rules */
 [hidden] { display: none !important; }
